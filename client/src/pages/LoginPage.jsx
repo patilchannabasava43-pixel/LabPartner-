@@ -22,8 +22,6 @@ export default function LoginPage() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotSubmitted, setForgotSubmitted] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -31,15 +29,15 @@ export default function LoginPage() {
 
   const from = location.state?.from?.pathname || '/dashboard';
 
-  const validate = () => {
+  const validate = (submittedEmail, submittedPassword) => {
     const errs = {};
-    if (!email.trim()) {
+    if (!submittedEmail) {
       errs.email = 'Email address is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)) {
       errs.email = 'Please provide a valid email format.';
     }
 
-    if (!password) {
+    if (!submittedPassword) {
       errs.password = 'Password is required.';
     }
 
@@ -49,14 +47,26 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (loading) return;
+    // FormData also captures values supplied by browser/password-manager autofill.
+    const form = new FormData(e.currentTarget);
+    const submittedEmail = String(form.get('email') ?? email).trim();
+    const submittedPassword = String(form.get('password') ?? password);
+    if (!validate(submittedEmail, submittedPassword)) return;
 
+    setErrors({});
     setLoading(true);
-    const result = await login(email.trim(), password, rememberMe);
-    setLoading(false);
-
-    if (result.success) {
-      navigate(from, { replace: true });
+    try {
+      const result = await login(submittedEmail, submittedPassword, rememberMe);
+      if (result.success) {
+        navigate(from, { replace: true });
+      } else {
+        setErrors({ form: result.error || 'Sign-in failed. Please try again.' });
+      }
+    } catch {
+      setErrors({ form: 'Unable to sign in. Check your connection and try again.' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -66,17 +76,6 @@ export default function LoginPage() {
     setErrors({});
   };
 
-  const handleForgotSubmit = (e) => {
-    e.preventDefault();
-    if (forgotEmail.trim()) {
-      setForgotSubmitted(true);
-      setTimeout(() => {
-        setForgotSubmitted(false);
-        setForgotModalOpen(false);
-        setForgotEmail('');
-      }, 3500);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-slate-900 flex font-sans">
@@ -110,7 +109,7 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               {/* Email Address */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label htmlFor="login-email" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                   Campus Email Address
                 </label>
                 <div className="relative">
@@ -119,6 +118,12 @@ export default function LoginPage() {
                   </div>
                   <input
                     type="email"
+                    id="login-email"
+                    name="email"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-invalid={Boolean(errors.email)}
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
@@ -140,7 +145,7 @@ export default function LoginPage() {
               {/* Password */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <label htmlFor="login-password" className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Password
                   </label>
                   <button
@@ -157,6 +162,10 @@ export default function LoginPage() {
                   </div>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    id="login-password"
+                    name="password"
+                    autoComplete="current-password"
+                    aria-invalid={Boolean(errors.password)}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -194,6 +203,13 @@ export default function LoginPage() {
                   <span className="text-xs text-slate-600 font-medium">Keep me signed in</span>
                 </label>
               </div>
+
+              {errors.form && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{errors.form}</span>
+                </div>
+              )}
 
               {/* Submit Button */}
               <div className="pt-2">
@@ -287,32 +303,16 @@ export default function LoginPage() {
 
             <h3 className="text-base font-bold text-slate-900 mb-1">Reset Password</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Enter your registered campus email address. A password recovery link will be dispatched to your inbox.
+              Automatic password-recovery emails are not configured yet. Contact your project administrator to securely reset your password.
             </p>
 
-            {forgotSubmitted ? (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                <span>Password recovery instructions sent to your college email address.</span>
-              </div>
-            ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-3">
-                <input
-                  type="email"
-                  required
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="student@university.edu"
-                  className="w-full p-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition"
-                >
-                  Send Recovery Link
-                </button>
-              </form>
-            )}
+            <button
+              type="button"
+              onClick={() => setForgotModalOpen(false)}
+              className="w-full py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition"
+            >
+              Back to sign in
+            </button>
           </div>
         </div>
       )}

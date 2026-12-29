@@ -6,6 +6,8 @@ const baseURL = import.meta.env.VITE_API_URL || '/api';
 const api = axios.create({
   baseURL,
   withCredentials: true,
+  // Allow a free Render service time to wake from sleep, while bounding requests.
+  timeout: 90000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -14,7 +16,7 @@ const api = axios.create({
 // Intercept requests to attach Authorization header if token exists in storage
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('labpartner_token');
+    const token = sessionStorage.getItem('labpartner_token') || localStorage.getItem('labpartner_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -39,6 +41,8 @@ api.interceptors.response.use(
       if (!isAuthRoute) {
         localStorage.removeItem('labpartner_token');
         localStorage.removeItem('labpartner_user');
+        sessionStorage.removeItem('labpartner_token');
+        sessionStorage.removeItem('labpartner_user');
       }
     }
     return Promise.reject(error);

@@ -5,11 +5,11 @@ const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('labpartner_user');
-    return saved ? JSON.parse(saved) : null;
+    const saved = sessionStorage.getItem('labpartner_user') || localStorage.getItem('labpartner_user');
+    try { return saved ? JSON.parse(saved) : null; } catch { return null; }
   });
   const [profile, setProfile] = useState(null);
-  const [token, setToken] = useState(() => localStorage.getItem('labpartner_token'));
+  const [token, setToken] = useState(() => sessionStorage.getItem('labpartner_token') || localStorage.getItem('labpartner_token'));
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState([]);
 
@@ -34,12 +34,15 @@ export const AuthProvider = ({ children }) => {
         if (data.success && data.user) {
           setUser(data.user);
           setProfile(data.profile);
-          localStorage.setItem('labpartner_user', JSON.stringify(data.user));
+          const storage = sessionStorage.getItem('labpartner_token') ? sessionStorage : localStorage;
+          storage.setItem('labpartner_user', JSON.stringify(data.user));
         }
       } catch (err) {
         // Clear stale session
         localStorage.removeItem('labpartner_token');
         localStorage.removeItem('labpartner_user');
+        sessionStorage.removeItem('labpartner_token');
+        sessionStorage.removeItem('labpartner_user');
         setUser(null);
         setProfile(null);
         setToken(null);
@@ -58,12 +61,14 @@ export const AuthProvider = ({ children }) => {
       if (data.success) {
         const { token: newToken, user: newUser, profile: newProfile } = data;
         
-        if (rememberMe) {
-          localStorage.setItem('labpartner_token', newToken);
-          localStorage.setItem('labpartner_user', JSON.stringify(newUser));
-        } else {
-          sessionStorage.setItem('labpartner_token', newToken);
-        }
+        if (!newToken || !newUser) return { success: false, error: 'The server returned an incomplete session. Please try again.' };
+        localStorage.removeItem('labpartner_token');
+        localStorage.removeItem('labpartner_user');
+        sessionStorage.removeItem('labpartner_token');
+        sessionStorage.removeItem('labpartner_user');
+        const storage = rememberMe ? localStorage : sessionStorage;
+        storage.setItem('labpartner_token', newToken);
+        storage.setItem('labpartner_user', JSON.stringify(newUser));
 
         setToken(newToken);
         setUser(newUser);
@@ -73,7 +78,22 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, error: data.message || 'Login failed' };
     } catch (err) {
-      const msg = err.response?.data?.message || 'Invalid email or password. Please try again.';
+      const status = err.response?.status;
+      const serverMessage = err.response?.data?.message;
+      let msg;
+      if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+        msg = 'The server took too long to respond. Please wait a moment and try again.';
+      } else if (status === 401) {
+        msg = 'Invalid email address or password. Please check your details.';
+      } else if (status >= 500) {
+        msg = 'The server is temporarily unavailable. Please try again shortly.';
+      } else if (typeof serverMessage === 'string') {
+        msg = serverMessage;
+      } else if (err.request && !err.response) {
+        msg = 'Could not reach the server. Check your internet connection and try again.';
+      } else {
+        msg = 'Sign-in could not be completed. Please try again.';
+      }
       showToast(msg, 'error');
       return { success: false, error: msg };
     }
@@ -105,6 +125,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem('labpartner_token');
       localStorage.removeItem('labpartner_user');
       sessionStorage.removeItem('labpartner_token');
+      sessionStorage.removeItem('labpartner_user');
       setToken(null);
       setUser(null);
       setProfile(null);
@@ -119,7 +140,8 @@ export const AuthProvider = ({ children }) => {
       if (data.success) {
         setUser(data.user);
         setProfile(data.profile);
-        localStorage.setItem('labpartner_user', JSON.stringify(data.user));
+        const storage = sessionStorage.getItem('labpartner_token') ? sessionStorage : localStorage;
+          storage.setItem('labpartner_user', JSON.stringify(data.user));
       }
     } catch (err) {
       console.error('Session sync error:', err);
