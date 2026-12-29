@@ -110,9 +110,26 @@ app.use(errorHandler);
 
 // Database Connection & Server Start
 const PORT = process.env.PORT || 5000;
-const MONGODB_URI = process.env.MONGODB_URI;
+// Repair the known legacy placeholder hostname for this deployment only.
+// Keep the configured credentials and query parameters in the environment;
+// never write the connection string or password to logs or source control.
+const configuredMongoUri = process.env.MONGODB_URI?.trim();
+function resolveMongoUri(uri) {
+  if (!uri || process.env.NODE_ENV !== 'production' || !uri.startsWith('mongodb+srv://')) return uri;
+  try {
+    const parsed = new URL(uri);
+    if (parsed.hostname !== 'cluster0.mongodb.net') return uri;
+    parsed.hostname = 'cluster0.hcw6s2q.mongodb.net';
+    if (!parsed.pathname || parsed.pathname === '/') parsed.pathname = '/labpartner_db';
+    console.info('Corrected legacy Atlas placeholder hostname; update MONGODB_URI in Render when convenient.');
+    return parsed.toString();
+  } catch {
+    return uri;
+  }
+}
+const MONGODB_URI = resolveMongoUri(configuredMongoUri);
 
-// Never silently use localhost or an example Atlas host in production.
+// Never silently use localhost or an invalid MongoDB URI in production.
 if (!MONGODB_URI || !(MONGODB_URI.startsWith('mongodb://') || MONGODB_URI.startsWith('mongodb+srv://'))) {
   console.error('MONGODB_URI is missing or invalid. Set it in Render > Environment (or server/.env locally).');
   process.exit(1);
