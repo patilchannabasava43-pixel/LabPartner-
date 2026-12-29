@@ -33,10 +33,10 @@ api.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       // Clear local storage if session expired while on protected route
-      const isAuthRoute =
-        window.location.pathname.includes('/login') ||
-        window.location.pathname.includes('/register') ||
-        window.location.pathname === '/';
+      const path = window.location.hash.startsWith('#/')
+        ? window.location.hash.slice(1).split('?')[0]
+        : window.location.pathname;
+      const isAuthRoute = path === '/login' || path === '/register' || path === '/';
 
       if (!isAuthRoute) {
         localStorage.removeItem('labpartner_token');
